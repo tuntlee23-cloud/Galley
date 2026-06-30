@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Department {
+  FINANCE
+  HR
+  IT
+  LEGAL
+  PROCUREMENT
+}
+
+enum RoleLevel {
+  DEPARTMENT_HEAD
+  STAFF
+  IT_ADMIN
+  GUEST
+}
+
+enum AccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  passwordHash String
+  department   Department?
+  role         RoleLevel
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now())
+  createdById  String?
+  createdBy    User?         @relation("CreatedUsers", fields: [createdById], references: [id])
+  createdUsers User[]        @relation("CreatedUsers")
+
+  journalEntriesMade      JournalEntry[]       @relation("JournalMaker")
+  journalEntriesChecked   JournalEntry[]       @relation("JournalChecker")
+  accessRequestsSubmitted AccessRequest[]      @relation("AccessRequester")
+  guestAccessGranted      GuestAccess[]        @relation("GuestGrantedBy")
+  payrollInstructions     PayrollInstruction[] @relation("PayrollSubmittedBy")
+  requisitions            Requisition[]        @relation("RequisitionRaisedBy")
+  legalCasesOwned         LegalCase[]          @relation("LegalCaseOwner")
+  auditLogs               AuditLog[]
+}
+
+model AccessRequest {
+  id            String     @id @default(cuid())
+  employeeName  String
+  department    Department
+  requestedRole RoleLevel
+  justification String
+  status        String     @default("PENDING") // PENDING | FULFILLED | REJECTED
+  requestedById String
+  requestedBy   User       @relation("AccessRequester", fields: [requestedById], references: [id])
+  createdAt     DateTime   @default(now())
+}
+
+model GuestAccess {
+  id          String   @id @default(cuid())
+  visitorName String
+  purpose     String
+  grantedById String
+  grantedBy   User     @relation("GuestGrantedBy", fields: [grantedById], references: [id])
+  validFrom   DateTime @default(now())
+  validUntil  DateTime
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+// --- Finance: maker-checker journal entries ---
+enum JournalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model JournalEntry {
+  id            String        @id @default(cuid())
+  reference     String        @unique
+  description   String
+  account       String
+  debit         Float         @default(0)
+  credit        Float         @default(0)
+  grantFunded   Boolean       @default(false)
+  status        JournalStatus @default(PENDING)
+  makerId       String
+  maker         User          @relation("JournalMaker", fields: [makerId], references: [id])
+  checkerId     String?
+  checker       User?         @relation("JournalChecker", fields: [checkerId], references: [id])
+  checkedAt     DateTime?
+  rejectionNote String?
+  adjustsId     String?       @unique
+  adjusts       JournalEntry? @relation("Adjustment", fields: [adjustsId], references: [id])
+  adjustedBy    JournalEntry? @relation("Adjustment")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+// --- HR: payroll instruction to Finance ---
+enum PayrollStatus {
+  SUBMITTED
+  PROCESSED
+  REJECTED
+}
+
+model PayrollInstruction {
+  id               String        @id @default(cuid())
+  periodMonth      Int
+  periodYear       Int
+  employeeName     String
+  grossSalary      Float
+  taxDeduction     Float         @default(0)
+  welfareDeduction Float         @default(0)
+  bankAccount      String
+  status           PayrollStatus @default(SUBMITTED)
+  submittedById    String
+  submittedBy      User          @relation("PayrollSubmittedBy", fields: [submittedById], references: [id])
+  createdAt        DateTime      @default(now())
+}
+
+// --- Procurement -> Finance ---
+enum RequisitionStatus {
+  REQUESTED
+  APPROVED
+  ORDERED
+  RECEIVED
+  BILLED
+  REJECTED
+}
+
+model Requisition {
+  id              String            @id @default(cuid())
+  itemDescription String
+  vendor          String
+  quotedAmount    Float
+  status          RequisitionStatus @default(REQUESTED)
+  raisedById      String
+  raisedBy        User              @relation("RequisitionRaisedBy", fields: [raisedById], references: [id])
+  vendorBills     VendorBill[]
+  createdAt       DateTime          @default(now())
+}
+
+model VendorBill {
+  id                 String      @id @default(cuid())
+  requisitionId      String
+  requisition        Requisition @relation(fields: [requisitionId], references: [id])
+  amount             Float
+  billReference      String
+  forwardedToFinance Boolean     @default(false)
+  createdAt          DateTime    @default(now())
+}
+
+// --- Legal ---
+enum CaseType {
+  INTERNAL
+  EXTERNAL
+}
+
+enum CaseStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model LegalCase {
+  id             String     @id @default(cuid())
+  title          String
+  type           CaseType
+  status         CaseStatus @default(OPEN)
+  description    String
+  ownerId        String
+  owner          User       @relation("LegalCaseOwner", fields: [ownerId], references: [id])
+  resolutionNote String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+}
+
+// --- Audit trail ---
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  detail    String?
+  createdAt DateTime @default(now())
+}
