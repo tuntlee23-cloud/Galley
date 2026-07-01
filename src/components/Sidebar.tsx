@@ -2,12 +2,34 @@ import Link from "next/link";
 import LogoutButton from "./LogoutButton";
 import type { Department, RoleLevel } from "@prisma/client";
 
-const NAV_ITEMS: { href: string; label: string; dept?: Department; itOnly?: boolean; headAndITOnly?: boolean }[] = [
+type NavItem = {
+  href: string;
+  label: string;
+  dept?: Department;
+  itOnly?: boolean;
+  headAndITOnly?: boolean;
+  indent?: boolean;
+};
+
+const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard" },
+
   { href: "/finance", label: "Finance", dept: "FINANCE" },
+  { href: "/finance/assets", label: "Fixed Assets", dept: "FINANCE", indent: true },
+  { href: "/finance/budget", label: "Grant Budget", dept: "FINANCE", indent: true },
+  { href: "/finance/reconciliation", label: "Bank Recon.", dept: "FINANCE", indent: true },
+
   { href: "/hr", label: "Human Resources", dept: "HR" },
+  { href: "/hr/employees", label: "Employees", dept: "HR", indent: true },
+  { href: "/hr/leave", label: "Leave", dept: "HR", indent: true },
+  { href: "/hr/welfare", label: "Welfare Fund", dept: "HR", indent: true },
+
   { href: "/procurement", label: "Procurement", dept: "PROCUREMENT" },
+  { href: "/procurement/vendors", label: "Vendors", dept: "PROCUREMENT", indent: true },
+  { href: "/procurement/inventory", label: "Inventory", dept: "PROCUREMENT", indent: true },
+
   { href: "/legal", label: "Legal", dept: "LEGAL" },
+
   { href: "/it", label: "IT Administration", itOnly: true },
   { href: "/access-requests", label: "Access Requests", headAndITOnly: true },
 ];
@@ -28,7 +50,7 @@ export default function Sidebar({
     if (item.headAndITOnly) return role === "DEPARTMENT_HEAD" || role === "IT_ADMIN";
     if (!item.dept) return true;
     if (role === "IT_ADMIN") return false;
-    if (role === "GUEST") return item.dept !== undefined; // guests see read-only dept pages they're granted
+    if (role === "GUEST") return !item.indent;
     return item.dept === department;
   });
 
@@ -36,7 +58,11 @@ export default function Sidebar({
     <aside className="sidebar">
       <h2>RBCC IMS</h2>
       {visible.map((item) => (
-        <Link key={item.href} href={item.href}>
+        <Link
+          key={item.href}
+          href={item.href}
+          style={item.indent ? { paddingLeft: "1.4rem", fontSize: "0.82rem", opacity: 0.85 } : {}}
+        >
           {item.label}
         </Link>
       ))}

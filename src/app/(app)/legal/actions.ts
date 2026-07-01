@@ -39,9 +39,46 @@ export async function updateLegalCaseStatus(formData: FormData) {
 
   await prisma.legalCase.update({
     where: { id },
-    data: { status: status as "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED", resolutionNote: resolutionNote || undefined },
+    data: {
+      status: status as "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED",
+      resolutionNote: resolutionNote || undefined,
+    },
   });
 
   await logAction(user.id, "STATUS_CHANGE", "LegalCase", id, status);
   revalidatePath("/legal");
+}
+
+export async function escalateDisciplinaryCase(formData: FormData) {
+  const user = await requireUser();
+  assertLegal(user);
+
+  const disciplinaryCaseId = String(formData.get("disciplinaryCaseId"));
+  const title = String(formData.get("title") || "").trim();
+  const description = String(formData.get("description") || "").trim();
+
+  if (!title) throw new Error("Case title is required.");
+
+  const dc = await prisma.disciplinaryCase.findUniqueOrThrow({
+    where: { id: disciplinaryCaseId },
+    include: { employee: true },
+  });
+
+  const legalCase = await prisma.legalCase.create({
+    data: {
+      title,
+      type: "INTERNAL",
+      description: `Escalated from HR disciplinary: ${dc.employee.fullName}. ${description}`,
+      ownerId: user.id,
+    },
+  });
+
+  await prisma.disciplinaryCase.update({
+    where: { id: disciplinaryCaseId },
+    data: { status: "ESCALATED_TO_LEGAL", legalCaseId: legalCase.id },
+  });
+
+  await logAction(user.id, "ESCALATE", "DisciplinaryCase", disciplinaryCaseId, legalCase.id);
+  revalidatePath("/legal");
+  revalidatePath("/hr");
 }

@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import Link from "next/link";
 import StatusBadge from "@/components/StatusBadge";
 import { createRequisition, advanceRequisitionStatus, forwardVendorBill } from "./actions";
 
@@ -24,6 +25,17 @@ export default async function ProcurementPage() {
     <div>
       <div className="topbar">
         <h1>Procurement / Operations</h1>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: "1rem" }}>
+        <Link href="/procurement/vendors" className="card" style={{ display: "block" }}>
+          <h3>Vendor &amp; Supplier Records →</h3>
+          <p className="muted">Contact details, categories, tax IDs</p>
+        </Link>
+        <Link href="/procurement/inventory" className="card" style={{ display: "block" }}>
+          <h3>Inventory →</h3>
+          <p className="muted">Stock levels, low-stock alerts, adjustments</p>
+        </Link>
       </div>
 
       {canAct && (

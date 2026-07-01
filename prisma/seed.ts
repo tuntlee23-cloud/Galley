@@ -138,6 +138,97 @@ async function main() {
     },
   });
 
+  // Fixed assets
+  await prisma.fixedAsset.createMany({
+    data: [
+      {
+        name: "Toyota HiLux (BT-001)",
+        category: "VEHICLE",
+        cost: 1800000,
+        acquisitionDate: new Date("2025-01-15"),
+        depreciationRate: 20,
+        location: "Gelephu Site",
+      },
+      {
+        name: "Clubhouse Construction – Civil Works",
+        category: "CIP",
+        cost: 8500000,
+        acquisitionDate: new Date("2025-03-01"),
+        depreciationRate: 0,
+        location: "Gelephu GMC Plot",
+      },
+    ],
+  });
+
+  // Grant budget
+  await prisma.grantBudgetLine.createMany({
+    data: [
+      { fiscalYear: 2026, category: "Construction – Civil Works", budgetedAmount: 9000000, actualAmount: 8500000 },
+      { fiscalYear: 2026, category: "Equipment & Machinery", budgetedAmount: 2000000, actualAmount: 1800000 },
+      { fiscalYear: 2026, category: "Staff Salaries & Benefits", budgetedAmount: 1200000, actualAmount: 630000 },
+      { fiscalYear: 2026, category: "Administrative Overheads", budgetedAmount: 500000, actualAmount: 210000 },
+    ],
+  });
+
+  // Employee records
+  const emp1 = await prisma.employee.create({
+    data: {
+      fullName: "Dechen Lhamo",
+      jobTitle: "HR Assistant",
+      department: "HR",
+      contractType: "Full-time",
+      startDate: new Date("2024-06-01"),
+      bankAccount: "BOB-0011223344",
+      phone: "+975-17001001",
+    },
+  });
+
+  await prisma.employee.create({
+    data: {
+      fullName: "Pema Choden",
+      jobTitle: "Accountant",
+      department: "FINANCE",
+      contractType: "Full-time",
+      startDate: new Date("2024-06-01"),
+      bankAccount: "BOB-0022334455",
+    },
+  });
+
+  // Leave request
+  await prisma.leaveRequest.create({
+    data: {
+      employeeId: emp1.id,
+      type: "ANNUAL",
+      startDate: new Date("2026-07-14"),
+      endDate: new Date("2026-07-18"),
+      reason: "Family occasion in Thimphu",
+    },
+  });
+
+  // Welfare fund
+  await prisma.welfareFundTransaction.createMany({
+    data: [
+      { employeeId: emp1.id, type: "CONTRIBUTION", amount: 500, reason: "Monthly contribution June 2026" },
+    ],
+  });
+
+  // Vendors
+  await prisma.vendor.createMany({
+    data: [
+      { name: "Gelephu Building Supplies", category: "Construction", contactName: "Tashi Norbu", phone: "+975-17223344", address: "Gelephu, Sarpang" },
+      { name: "Bhutan IT Solutions", category: "IT", email: "info@bhutanit.bt", address: "Thimphu" },
+    ],
+  });
+
+  // Inventory
+  await prisma.inventoryItem.createMany({
+    data: [
+      { name: "Cement (OPC 43)", category: "CONSTRUCTION_MATERIAL", unit: "bags", quantity: 1200, minimumStock: 200, location: "Warehouse A" },
+      { name: "Rebar 12mm", category: "CONSTRUCTION_MATERIAL", unit: "tonnes", quantity: 8.5, minimumStock: 2, location: "Warehouse A" },
+      { name: "Office A4 Paper", category: "OFFICE_SUPPLIES", unit: "reams", quantity: 15, minimumStock: 5 },
+    ],
+  });
+
   console.log("Seeded users:");
   console.log("  IT Admin:        it.officer@rbcc.bt / password123");
   console.log("  Finance Head:    cfo@rbcc.bt / password123");

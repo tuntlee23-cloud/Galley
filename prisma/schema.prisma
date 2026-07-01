@@ -46,6 +46,8 @@ model User {
   payrollInstructions     PayrollInstruction[] @relation("PayrollSubmittedBy")
   requisitions            Requisition[]        @relation("RequisitionRaisedBy")
   legalCasesOwned         LegalCase[]          @relation("LegalCaseOwner")
+  leaveRequestsApproved   LeaveRequest[]       @relation("LeaveApprover")
+  bankReconciliations     BankReconciliation[] @relation("ReconPreparedBy")
   auditLogs               AuditLog[]
 }
 
@@ -73,7 +75,8 @@ model GuestAccess {
   createdAt   DateTime @default(now())
 }
 
-// --- Finance: maker-checker journal entries ---
+// ─── Finance ────────────────────────────────────────────────────────────────
+
 enum JournalStatus {
   PENDING
   APPROVED
@@ -102,7 +105,64 @@ model JournalEntry {
   updatedAt     DateTime      @updatedAt
 }
 
-// --- HR: payroll instruction to Finance ---
+enum AssetCategory {
+  LAND
+  BUILDING
+  VEHICLE
+  EQUIPMENT
+  CIP
+}
+
+model FixedAsset {
+  id                      String        @id @default(cuid())
+  name                    String
+  category                AssetCategory
+  cost                    Float
+  acquisitionDate         DateTime
+  depreciationRate        Float         @default(0)
+  accumulatedDepreciation Float         @default(0)
+  location                String?
+  disposalDate            DateTime?
+  notes                   String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+}
+
+model GrantBudgetLine {
+  id             String   @id @default(cuid())
+  fiscalYear     Int
+  category       String
+  budgetedAmount Float
+  actualAmount   Float    @default(0)
+  grantSource    String   @default("DGIF")
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+enum ReconciliationStatus {
+  DRAFT
+  COMPLETED
+}
+
+model BankReconciliation {
+  id               String               @id @default(cuid())
+  periodMonth      Int
+  periodYear       Int
+  bankName         String
+  statementBalance Float
+  systemBalance    Float
+  difference       Float
+  status           ReconciliationStatus @default(DRAFT)
+  notes            String?
+  preparedById     String
+  preparedBy       User                 @relation("ReconPreparedBy", fields: [preparedById], references: [id])
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+}
+
+// ─── HR ─────────────────────────────────────────────────────────────────────
+
 enum PayrollStatus {
   SUBMITTED
   PROCESSED
@@ -124,7 +184,122 @@ model PayrollInstruction {
   createdAt        DateTime      @default(now())
 }
 
-// --- Procurement -> Finance ---
+enum EmploymentStatus {
+  ACTIVE
+  RESIGNED
+  TERMINATED
+  ON_LEAVE
+}
+
+model Employee {
+  id               String           @id @default(cuid())
+  fullName         String
+  dateOfBirth      DateTime?
+  nationalId       String?
+  phone            String?
+  address          String?
+  jobTitle         String
+  department       Department
+  employmentStatus EmploymentStatus @default(ACTIVE)
+  contractType     String           @default("Full-time")
+  startDate        DateTime
+  endDate          DateTime?
+  bankAccount      String?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  leaveRequests       LeaveRequest[]
+  welfareTransactions WelfareFundTransaction[]
+  disciplinaryCases   DisciplinaryCase[]
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  BEREAVEMENT
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  employeeId   String
+  employee     Employee    @relation(fields: [employeeId], references: [id])
+  type         LeaveType
+  startDate    DateTime
+  endDate      DateTime
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  approvedById String?
+  approvedBy   User?       @relation("LeaveApprover", fields: [approvedById], references: [id])
+  createdAt    DateTime    @default(now())
+}
+
+enum WelfareTransactionType {
+  CONTRIBUTION
+  DISBURSEMENT
+}
+
+model WelfareFundTransaction {
+  id          String                 @id @default(cuid())
+  employeeId  String
+  employee    Employee               @relation(fields: [employeeId], references: [id])
+  type        WelfareTransactionType
+  amount      Float
+  reason      String
+  processedAt DateTime               @default(now())
+}
+
+model DisciplinaryCase {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  description String
+  status      String    @default("OPEN") // OPEN | ESCALATED_TO_LEGAL | CLOSED
+  legalCaseId String?   @unique
+  legalCase   LegalCase? @relation(fields: [legalCaseId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// ─── Legal ───────────────────────────────────────────────────────────────────
+
+enum CaseType {
+  INTERNAL
+  EXTERNAL
+}
+
+enum CaseStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model LegalCase {
+  id               String            @id @default(cuid())
+  title            String
+  type             CaseType
+  status           CaseStatus        @default(OPEN)
+  description      String
+  ownerId          String
+  owner            User              @relation("LegalCaseOwner", fields: [ownerId], references: [id])
+  resolutionNote   String?
+  disciplinaryCase DisciplinaryCase?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+}
+
+// ─── Procurement ─────────────────────────────────────────────────────────────
+
 enum RequisitionStatus {
   REQUESTED
   APPROVED
@@ -156,33 +331,42 @@ model VendorBill {
   createdAt          DateTime    @default(now())
 }
 
-// --- Legal ---
-enum CaseType {
-  INTERNAL
-  EXTERNAL
+model Vendor {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  contactName String?
+  phone       String?
+  email       String?
+  address     String?
+  taxId       String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 }
 
-enum CaseStatus {
-  OPEN
-  IN_PROGRESS
-  RESOLVED
-  CLOSED
+enum StockCategory {
+  CONSTRUCTION_MATERIAL
+  FOOD_BEVERAGE
+  RETAIL
+  OFFICE_SUPPLIES
+  EQUIPMENT
 }
 
-model LegalCase {
-  id             String     @id @default(cuid())
-  title          String
-  type           CaseType
-  status         CaseStatus @default(OPEN)
-  description    String
-  ownerId        String
-  owner          User       @relation("LegalCaseOwner", fields: [ownerId], references: [id])
-  resolutionNote String?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+model InventoryItem {
+  id           String        @id @default(cuid())
+  name         String
+  category     StockCategory
+  unit         String
+  quantity     Float         @default(0)
+  minimumStock Float         @default(0)
+  location     String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 }
 
-// --- Audit trail ---
+// ─── Audit ───────────────────────────────────────────────────────────────────
+
 model AuditLog {
   id        String   @id @default(cuid())
   userId    String

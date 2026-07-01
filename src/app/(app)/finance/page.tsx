@@ -1,8 +1,10 @@
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import StatusBadge from "@/components/StatusBadge";
+import Link from "next/link";
 import {
   createJournalEntry,
+  editJournalEntry,
   decideJournalEntry,
   createAdjustingEntry,
   processPayrollInstruction,
@@ -38,6 +40,21 @@ export default async function FinancePage() {
     <div>
       <div className="topbar">
         <h1>Finance</h1>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: "1rem" }}>
+        <Link href="/finance/assets" className="card" style={{ display: "block" }}>
+          <h3>Fixed Asset Register →</h3>
+          <p className="muted">Vehicles, equipment, construction-in-progress, depreciation</p>
+        </Link>
+        <Link href="/finance/budget" className="card" style={{ display: "block" }}>
+          <h3>Grant Budget Tracking →</h3>
+          <p className="muted">DGIF grant funds — budget vs. actual</p>
+        </Link>
+        <Link href="/finance/reconciliation" className="card" style={{ display: "block" }}>
+          <h3>Bank Reconciliation →</h3>
+          <p className="muted">Monthly statement vs. ledger reconciliations</p>
+        </Link>
       </div>
 
       {canAct && (
@@ -89,8 +106,8 @@ export default async function FinancePage() {
               <th>Maker</th>
               <th>Checker</th>
               <th>Status</th>
-              {isCFO && <th>Action</th>}
-              {canAct && <th>Adjust</th>}
+              {isCFO && <th>CFO Action</th>}
+              {canAct && <th>Edit / Adjust</th>}
             </tr>
           </thead>
           <tbody>
@@ -119,6 +136,29 @@ export default async function FinancePage() {
                 )}
                 {canAct && (
                   <td>
+                    {e.status === "PENDING" && e.makerId === user.id && (
+                      <details>
+                        <summary className="muted" style={{ cursor: "pointer" }}>Edit</summary>
+                        <form action={editJournalEntry} style={{ marginTop: "0.5rem", minWidth: 200 }}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <label>Description</label>
+                          <input name="description" defaultValue={e.description} required />
+                          <label>Account</label>
+                          <input name="account" defaultValue={e.account} required />
+                          <div className="grid-2">
+                            <div>
+                              <label>Debit</label>
+                              <input name="debit" type="number" step="0.01" defaultValue={e.debit} />
+                            </div>
+                            <div>
+                              <label>Credit</label>
+                              <input name="credit" type="number" step="0.01" defaultValue={e.credit} />
+                            </div>
+                          </div>
+                          <button type="submit" style={{ marginTop: "0.4rem" }}>Save Corrections</button>
+                        </form>
+                      </details>
+                    )}
                     {e.status === "APPROVED" && (
                       <details>
                         <summary className="muted" style={{ cursor: "pointer" }}>Adjust</summary>
@@ -141,6 +181,11 @@ export default async function FinancePage() {
                           <button type="submit" style={{ marginTop: "0.5rem" }}>Raise Adjustment</button>
                         </form>
                       </details>
+                    )}
+                    {e.status === "REJECTED" && e.rejectionNote && (
+                      <div className="muted" style={{ fontSize: "0.8rem" }}>
+                        Rejected: {e.rejectionNote}
+                      </div>
                     )}
                   </td>
                 )}
