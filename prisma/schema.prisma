@@ -48,6 +48,7 @@ model User {
   legalCasesOwned         LegalCase[]          @relation("LegalCaseOwner")
   leaveRequestsApproved   LeaveRequest[]       @relation("LeaveApprover")
   bankReconciliations     BankReconciliation[] @relation("ReconPreparedBy")
+  attachments             Attachment[]
   auditLogs               AuditLog[]
 }
 
@@ -77,6 +78,24 @@ model GuestAccess {
 
 // ─── Finance ────────────────────────────────────────────────────────────────
 
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+model ChartOfAccount {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  name         String
+  type         AccountType
+  description  String?
+  createdAt    DateTime      @default(now())
+  journalEntries JournalEntry[]
+}
+
 enum JournalStatus {
   PENDING
   APPROVED
@@ -84,25 +103,27 @@ enum JournalStatus {
 }
 
 model JournalEntry {
-  id            String        @id @default(cuid())
-  reference     String        @unique
-  description   String
-  account       String
-  debit         Float         @default(0)
-  credit        Float         @default(0)
-  grantFunded   Boolean       @default(false)
-  status        JournalStatus @default(PENDING)
-  makerId       String
-  maker         User          @relation("JournalMaker", fields: [makerId], references: [id])
-  checkerId     String?
-  checker       User?         @relation("JournalChecker", fields: [checkerId], references: [id])
-  checkedAt     DateTime?
-  rejectionNote String?
-  adjustsId     String?       @unique
-  adjusts       JournalEntry? @relation("Adjustment", fields: [adjustsId], references: [id])
-  adjustedBy    JournalEntry? @relation("Adjustment")
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  id              String          @id @default(cuid())
+  reference       String          @unique
+  description     String
+  account         String
+  accountId       String?
+  chartOfAccount  ChartOfAccount? @relation(fields: [accountId], references: [id])
+  debit           Float           @default(0)
+  credit          Float           @default(0)
+  grantFunded     Boolean         @default(false)
+  status          JournalStatus   @default(PENDING)
+  makerId         String
+  maker           User            @relation("JournalMaker", fields: [makerId], references: [id])
+  checkerId       String?
+  checker         User?           @relation("JournalChecker", fields: [checkerId], references: [id])
+  checkedAt       DateTime?
+  rejectionNote   String?
+  adjustsId       String?         @unique
+  adjusts         JournalEntry?   @relation("Adjustment", fields: [adjustsId], references: [id])
+  adjustedBy      JournalEntry?   @relation("Adjustment")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 }
 
 enum AssetCategory {
@@ -363,6 +384,21 @@ model InventoryItem {
   location     String?
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+}
+
+// ─── Attachments ─────────────────────────────────────────────────────────────
+
+model Attachment {
+  id           String   @id @default(cuid())
+  filename     String
+  storedPath   String
+  mimeType     String   @default("application/octet-stream")
+  sizeBytes    Int      @default(0)
+  entityType   String   // "Requisition" | "LegalCase" | "Employee" etc.
+  entityId     String
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
 }
 
 // ─── Audit ───────────────────────────────────────────────────────────────────

@@ -18,6 +18,8 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/finance/assets", label: "Fixed Assets", dept: "FINANCE", indent: true },
   { href: "/finance/budget", label: "Grant Budget", dept: "FINANCE", indent: true },
   { href: "/finance/reconciliation", label: "Bank Recon.", dept: "FINANCE", indent: true },
+  { href: "/finance/accounts", label: "Chart of Accounts", dept: "FINANCE", indent: true },
+  { href: "/finance/reports", label: "Reports", dept: "FINANCE", indent: true },
 
   { href: "/hr", label: "Human Resources", dept: "HR" },
   { href: "/hr/employees", label: "Employees", dept: "HR", indent: true },

@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import Link from "next/link";
 import StatusBadge from "@/components/StatusBadge";
+import Attachments from "@/components/Attachments";
 import { createRequisition, advanceRequisitionStatus, forwardVendorBill } from "./actions";
 
 const NEXT_STEP: Record<string, { label: string; next: string } | undefined> = {
@@ -15,11 +16,16 @@ export default async function ProcurementPage() {
   if (!user) return null;
   const canAct = user.department === "PROCUREMENT" || user.role === "IT_ADMIN";
 
-  const requisitions = await prisma.requisition.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { raisedBy: true, vendorBills: true },
-    take: 30,
-  });
+  const [requisitions, attachments] = await Promise.all([
+    prisma.requisition.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { raisedBy: true, vendorBills: true },
+      take: 30,
+    }),
+    prisma.attachment.findMany({ where: { entityType: "Requisition" } }),
+  ]);
+  const attachByReq: Record<string, typeof attachments> = {};
+  for (const a of attachments) (attachByReq[a.entityId] ??= []).push(a);
 
   return (
     <div>
@@ -79,7 +85,10 @@ export default async function ProcurementPage() {
               const step = NEXT_STEP[r.status];
               return (
                 <tr key={r.id}>
-                  <td>{r.itemDescription}</td>
+                  <td>
+                    {r.itemDescription}
+                    <Attachments entityType="Requisition" entityId={r.id} initial={attachByReq[r.id] ?? []} canUpload={canAct} />
+                  </td>
                   <td>{r.vendor}</td>
                   <td>{r.quotedAmount.toLocaleString()}</td>
                   <td>{r.raisedBy.name}</td>

@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import StatusBadge from "@/components/StatusBadge";
+import Attachments from "@/components/Attachments";
 import { createLegalCase, updateLegalCaseStatus, escalateDisciplinaryCase } from "./actions";
 
 export default async function LegalPage() {
@@ -8,7 +9,7 @@ export default async function LegalPage() {
   if (!user) return null;
   const canAct = user.department === "LEGAL" || user.role === "IT_ADMIN";
 
-  const [cases, pendingDisciplinary] = await Promise.all([
+  const [cases, pendingDisciplinary, legalAttachments] = await Promise.all([
     prisma.legalCase.findMany({
       orderBy: { createdAt: "desc" },
       include: { owner: true, disciplinaryCase: { include: { employee: true } } },
@@ -19,7 +20,10 @@ export default async function LegalPage() {
       include: { employee: true },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.attachment.findMany({ where: { entityType: "LegalCase" } }),
   ]);
+  const attachByCase: Record<string, typeof legalAttachments> = {};
+  for (const a of legalAttachments) (attachByCase[a.entityId] ??= []).push(a);
 
   return (
     <div>
@@ -108,6 +112,7 @@ export default async function LegalPage() {
                     <div className="muted">Employee: {c.disciplinaryCase.employee.fullName}</div>
                   )}
                   {c.resolutionNote && <div className="muted">Resolution: {c.resolutionNote}</div>}
+                  <Attachments entityType="LegalCase" entityId={c.id} initial={attachByCase[c.id] ?? []} canUpload={canAct} />
                 </td>
                 <td>{c.type}</td>
                 <td>{c.owner.name}</td>

@@ -220,6 +220,24 @@ async function main() {
     ],
   });
 
+  // Chart of Accounts
+  await prisma.chartOfAccount.createMany({
+    data: [
+      { code: "1001", name: "Cash and Bank", type: "ASSET" },
+      { code: "1002", name: "Receivables", type: "ASSET" },
+      { code: "1500", name: "Fixed Assets", type: "ASSET" },
+      { code: "2001", name: "Accounts Payable", type: "LIABILITY" },
+      { code: "2002", name: "Accrued Liabilities", type: "LIABILITY" },
+      { code: "3001", name: "Retained Surplus", type: "EQUITY" },
+      { code: "4001", name: "Grant Income – DGIF", type: "INCOME" },
+      { code: "4002", name: "Membership Fees", type: "INCOME" },
+      { code: "5001", name: "Staff Salaries", type: "EXPENSE" },
+      { code: "5002", name: "Construction Costs", type: "EXPENSE" },
+      { code: "5003", name: "Administrative Expenses", type: "EXPENSE" },
+      { code: "5004", name: "Depreciation", type: "EXPENSE" },
+    ],
+  });
+
   // Inventory
   await prisma.inventoryItem.createMany({
     data: [

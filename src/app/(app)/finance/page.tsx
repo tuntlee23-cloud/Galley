@@ -18,10 +18,10 @@ export default async function FinancePage() {
   const isCFO = user.role === "DEPARTMENT_HEAD" && user.department === "FINANCE";
   const canAct = user.department === "FINANCE" || user.role === "IT_ADMIN";
 
-  const [entries, payroll, billed] = await Promise.all([
+  const [entries, payroll, billed, chartAccounts] = await Promise.all([
     prisma.journalEntry.findMany({
       orderBy: { createdAt: "desc" },
-      include: { maker: true, checker: true },
+      include: { maker: true, checker: true, chartOfAccount: true },
       take: 50,
     }),
     prisma.payrollInstruction.findMany({
@@ -34,6 +34,7 @@ export default async function FinancePage() {
       include: { vendorBills: true, raisedBy: true },
       orderBy: { createdAt: "desc" },
     }),
+    prisma.chartOfAccount.findMany({ orderBy: [{ type: "asc" }, { code: "asc" }] }),
   ]);
 
   return (
@@ -55,6 +56,14 @@ export default async function FinancePage() {
           <h3>Bank Reconciliation →</h3>
           <p className="muted">Monthly statement vs. ledger reconciliations</p>
         </Link>
+        <Link href="/finance/accounts" className="card" style={{ display: "block" }}>
+          <h3>Chart of Accounts →</h3>
+          <p className="muted">Define account codes (Asset, Liability, Equity, Income, Expense)</p>
+        </Link>
+        <Link href="/finance/reports" className="card" style={{ display: "block" }}>
+          <h3>Financial Reports →</h3>
+          <p className="muted">Income statement, balance sheet, trial balance</p>
+        </Link>
       </div>
 
       {canAct && (
@@ -67,10 +76,21 @@ export default async function FinancePage() {
                 <input name="reference" required placeholder="JE-0002" />
               </div>
               <div>
-                <label>Account</label>
+                <label>Account (free-text)</label>
                 <input name="account" required placeholder="e.g. Construction in Progress" />
               </div>
             </div>
+            {chartAccounts.length > 0 && (
+              <>
+                <label>Chart of Account (optional — links to reports)</label>
+                <select name="accountId" defaultValue="">
+                  <option value="">— not linked —</option>
+                  {chartAccounts.map((a) => (
+                    <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.type})</option>
+                  ))}
+                </select>
+              </>
+            )}
             <label>Description</label>
             <textarea name="description" required rows={2} />
             <div className="grid-2">

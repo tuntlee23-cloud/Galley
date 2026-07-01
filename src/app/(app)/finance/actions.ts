@@ -18,6 +18,7 @@ export async function createJournalEntry(formData: FormData) {
   const reference = String(formData.get("reference") || "").trim();
   const description = String(formData.get("description") || "").trim();
   const account = String(formData.get("account") || "").trim();
+  const accountId = String(formData.get("accountId") || "").trim() || null;
   const debit = parseFloat(String(formData.get("debit") || "0")) || 0;
   const credit = parseFloat(String(formData.get("credit") || "0")) || 0;
   const grantFunded = formData.get("grantFunded") === "on";
@@ -27,11 +28,12 @@ export async function createJournalEntry(formData: FormData) {
   }
 
   const entry = await prisma.journalEntry.create({
-    data: { reference, description, account, debit, credit, grantFunded, makerId: user.id },
+    data: { reference, description, account, accountId, debit, credit, grantFunded, makerId: user.id },
   });
 
   await logAction(user.id, "CREATE", "JournalEntry", entry.id, `Submitted ${reference}`);
   revalidatePath("/finance");
+  revalidatePath("/finance/reports");
 }
 
 export async function editJournalEntry(formData: FormData) {
@@ -97,6 +99,7 @@ export async function decideJournalEntry(formData: FormData) {
     entry.reference
   );
   revalidatePath("/finance");
+  revalidatePath("/finance/reports");
 }
 
 export async function createAdjustingEntry(formData: FormData) {
