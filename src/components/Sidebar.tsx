@@ -12,7 +12,7 @@ type NavItem = {
 };
 
 const NAV_ITEMS: NavItem[] = [
-  { href: "/", label: "Dashboard" },
+  { href: "/dashboard", label: "Dashboard" },
 
   { href: "/finance", label: "Finance", dept: "FINANCE" },
   { href: "/finance/assets", label: "Fixed Assets", dept: "FINANCE", indent: true },

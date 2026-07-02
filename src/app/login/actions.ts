@@ -6,7 +6,15 @@ import { prisma } from "@/lib/db";
 import { setSessionCookie } from "@/lib/auth";
 import { logAction } from "@/lib/audit";
 
-export async function loginAction(_: unknown, formData: FormData) {
+const DEPT_ROUTES: Record<string, string> = {
+  FINANCE: "/finance",
+  HR: "/hr",
+  PROCUREMENT: "/procurement",
+  LEGAL: "/legal",
+  IT: "/it",
+};
+
+export async function loginAction(dept: string, _: unknown, formData: FormData) {
   const email = String(formData.get("email") || "").trim().toLowerCase();
   const password = String(formData.get("password") || "");
 
@@ -22,5 +30,7 @@ export async function loginAction(_: unknown, formData: FormData) {
 
   await setSessionCookie(user.id);
   await logAction(user.id, "LOGIN", "User", user.id);
-  redirect("/");
+
+  const destination = DEPT_ROUTES[dept] ?? "/dashboard";
+  redirect(destination);
 }

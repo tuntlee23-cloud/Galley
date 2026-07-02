@@ -1,19 +1,39 @@
 "use client";
 
 import { useActionState } from "react";
+import { useSearchParams } from "next/navigation";
 import { loginAction } from "./actions";
+import { Suspense } from "react";
 
-const initialState = { error: "" };
+const DEPT_LABELS: Record<string, string> = {
+  FINANCE: "Finance",
+  HR: "Human Resources",
+  PROCUREMENT: "Procurement",
+  LEGAL: "Legal",
+  IT: "IT Administration",
+};
 
-export default function LoginPage() {
-  const [state, formAction, pending] = useActionState(loginAction, initialState);
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const dept = searchParams.get("dept") || "";
+  const deptLabel = DEPT_LABELS[dept] || "";
+
+  const [state, formAction, pending] = useActionState(
+    loginAction.bind(null, dept),
+    { error: "" }
+  );
 
   return (
     <div className="login-wrap">
       <div className="login-card">
         <h1>RBCC</h1>
+        {deptLabel ? (
+          <p className="muted" style={{ marginBottom: "0.5rem" }}>
+            {deptLabel}
+          </p>
+        ) : null}
         <p className="muted" style={{ marginBottom: "1.5rem" }}>
-          Integrated Management System
+          Sign in to continue
         </p>
         <form action={formAction}>
           <label htmlFor="email">Email</label>
@@ -25,7 +45,18 @@ export default function LoginPage() {
             {pending ? "Signing in..." : "Sign in"}
           </button>
         </form>
+        <a href="/" style={{ display: "block", marginTop: "1rem", fontSize: "0.85rem", color: "var(--muted)", textAlign: "center" }}>
+          ← Back to departments
+        </a>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginForm />
+    </Suspense>
   );
 }
