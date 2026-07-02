@@ -18,7 +18,20 @@ export default async function FinancePage() {
   const isCFO = user.role === "DEPARTMENT_HEAD" && user.department === "FINANCE";
   const canAct = user.department === "FINANCE" || user.role === "IT_ADMIN";
 
-  const [entries, payroll, billed, chartAccounts] = await Promise.all([
+  const now = new Date();
+  const yearStart = new Date(now.getFullYear(), 0, 1);
+
+  const [
+    entries,
+    payroll,
+    billed,
+    chartAccounts,
+    invoices,
+    recentEntries,
+    latestRecon,
+    outstandingInvoices,
+    overdueInvoices,
+  ] = await Promise.all([
     prisma.journalEntry.findMany({
       orderBy: { createdAt: "desc" },
       include: { maker: true, checker: true, chartOfAccount: true },
@@ -35,40 +48,136 @@ export default async function FinancePage() {
       orderBy: { createdAt: "desc" },
     }),
     prisma.chartOfAccount.findMany({ orderBy: [{ type: "asc" }, { code: "asc" }] }),
+    prisma.invoice.findMany({ orderBy: { createdAt: "desc" }, take: 5, include: { createdBy: true } }),
+    prisma.journalEntry.findMany({
+      where: { status: "APPROVED", createdAt: { gte: yearStart } },
+      include: { chartOfAccount: true },
+    }),
+    prisma.bankReconciliation.findFirst({
+      where: { status: "COMPLETED" },
+      orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+    }),
+    prisma.invoice.aggregate({
+      where: { status: { in: ["SENT", "OVERDUE"] } },
+      _sum: { amount: true },
+    }),
+    prisma.invoice.count({ where: { status: "OVERDUE" } }),
   ]);
+
+  const income = recentEntries
+    .filter((e) => e.chartOfAccount?.type === "INCOME")
+    .reduce((s, e) => s + e.credit - e.debit, 0);
+  const expenses = recentEntries
+    .filter((e) => e.chartOfAccount?.type === "EXPENSE")
+    .reduce((s, e) => s + e.debit - e.credit, 0);
+  const netSurplus = income - expenses;
+  const pendingApprovals = entries.filter((e) => e.status === "PENDING").length;
+
+  const fmt = (n: number) =>
+    `Nu. ${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2 })}`;
+
+  const NAV = [
+    { href: "/finance/invoices", label: "Invoices", icon: "🧾", desc: "Receivables — create & track invoices" },
+    { href: "/finance/expenses", label: "Expenses", icon: "💸", desc: "Categorised expense entries" },
+    { href: "/finance/assets", label: "Fixed Assets", icon: "🏗️", desc: "Vehicles, equipment, depreciation" },
+    { href: "/finance/budget", label: "Grant Budget", icon: "🏛️", desc: "DGIF budget vs. actual tracking" },
+    { href: "/finance/reconciliation", label: "Bank Recon.", icon: "🏦", desc: "Monthly statement reconciliation" },
+    { href: "/finance/accounts", label: "Chart of Accounts", icon: "📊", desc: "Account codes and types" },
+    { href: "/finance/reports", label: "Reports", icon: "📈", desc: "P&L, Balance Sheet, Trial Balance" },
+  ];
 
   return (
     <div>
       <div className="topbar">
-        <h1>Finance</h1>
+        <div>
+          <h1>Finance</h1>
+          <p className="muted" style={{ margin: 0 }}>Royal Bhutan Country Club Ltd · FY {now.getFullYear()}</p>
+        </div>
       </div>
 
-      <div className="grid-2" style={{ marginBottom: "1rem" }}>
-        <Link href="/finance/assets" className="card" style={{ display: "block" }}>
-          <h3>Fixed Asset Register →</h3>
-          <p className="muted">Vehicles, equipment, construction-in-progress, depreciation</p>
-        </Link>
-        <Link href="/finance/budget" className="card" style={{ display: "block" }}>
-          <h3>Grant Budget Tracking →</h3>
-          <p className="muted">DGIF grant funds — budget vs. actual</p>
-        </Link>
-        <Link href="/finance/reconciliation" className="card" style={{ display: "block" }}>
-          <h3>Bank Reconciliation →</h3>
-          <p className="muted">Monthly statement vs. ledger reconciliations</p>
-        </Link>
-        <Link href="/finance/accounts" className="card" style={{ display: "block" }}>
-          <h3>Chart of Accounts →</h3>
-          <p className="muted">Define account codes (Asset, Liability, Equity, Income, Expense)</p>
-        </Link>
-        <Link href="/finance/reports" className="card" style={{ display: "block" }}>
-          <h3>Financial Reports →</h3>
-          <p className="muted">Income statement, balance sheet, trial balance</p>
-        </Link>
+      {/* KPI tiles */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
+        <div className="card" style={{ borderTop: "3px solid var(--ok)", marginBottom: 0 }}>
+          <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Income (YTD)</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--ok)", margin: "0.3rem 0 0" }}>{fmt(income)}</div>
+        </div>
+        <div className="card" style={{ borderTop: "3px solid var(--danger)", marginBottom: 0 }}>
+          <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Expenses (YTD)</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--danger)", margin: "0.3rem 0 0" }}>{fmt(expenses)}</div>
+        </div>
+        <div className="card" style={{ borderTop: `3px solid ${netSurplus >= 0 ? "var(--ok)" : "var(--danger)"}`, marginBottom: 0 }}>
+          <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Net Surplus</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, color: netSurplus >= 0 ? "var(--ok)" : "var(--danger)", margin: "0.3rem 0 0" }}>
+            {netSurplus < 0 ? "−" : ""}{fmt(netSurplus)}
+          </div>
+        </div>
+        <div className="card" style={{ borderTop: "3px solid var(--accent)", marginBottom: 0 }}>
+          <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Outstanding Invoices</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--accent)", margin: "0.3rem 0 0" }}>
+            {fmt(outstandingInvoices._sum.amount ?? 0)}
+          </div>
+          {overdueInvoices > 0 && <div style={{ fontSize: "0.8rem", color: "var(--danger)" }}>{overdueInvoices} overdue</div>}
+        </div>
+        <div className="card" style={{ borderTop: "3px solid var(--primary)", marginBottom: 0 }}>
+          <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Pending Approvals</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--primary)", margin: "0.3rem 0 0" }}>{pendingApprovals}</div>
+          <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>journal entries</div>
+        </div>
+        {latestRecon && (
+          <div className="card" style={{ borderTop: "3px solid var(--primary)", marginBottom: 0 }}>
+            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>Bank Balance</div>
+            <div style={{ fontSize: "1.5rem", fontWeight: 700, color: "var(--primary)", margin: "0.3rem 0 0" }}>{fmt(latestRecon.systemBalance)}</div>
+            <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{latestRecon.bankName}</div>
+          </div>
+        )}
       </div>
+
+      {/* Module navigation */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: "1rem", marginBottom: "1.5rem" }}>
+        {NAV.map((n) => (
+          <Link key={n.href} href={n.href} style={{ display: "block", background: "var(--panel)", border: "1px solid var(--border)", borderRadius: 8, padding: "1rem", textDecoration: "none", color: "inherit" }} className="dept-card">
+            <div style={{ fontSize: "1.4rem", marginBottom: "0.35rem" }}>{n.icon}</div>
+            <div style={{ fontWeight: 600, color: "var(--primary)", marginBottom: "0.15rem" }}>{n.label}</div>
+            <div style={{ fontSize: "0.78rem", color: "var(--muted)" }}>{n.desc}</div>
+          </Link>
+        ))}
+      </div>
+
+      {/* Recent invoices */}
+      {invoices.length > 0 && (
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+            <h3 style={{ margin: 0 }}>Recent Invoices</h3>
+            <Link href="/finance/invoices" style={{ fontSize: "0.85rem", color: "var(--primary)" }}>View all →</Link>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Invoice No.</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Due</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {invoices.map((inv) => (
+                <tr key={inv.id}>
+                  <td style={{ fontWeight: 600 }}>{inv.invoiceNo}</td>
+                  <td>{inv.customerName}</td>
+                  <td>Nu. {inv.amount.toLocaleString()}</td>
+                  <td>{inv.dueDate.toLocaleDateString()}</td>
+                  <td><StatusBadge status={inv.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {canAct && (
         <div className="card">
-          <h3>New Journal Entry (Maker)</h3>
+          <h3>New Journal Entry</h3>
           <form action={createJournalEntry}>
             <div className="grid-2">
               <div>
@@ -82,7 +191,7 @@ export default async function FinancePage() {
             </div>
             {chartAccounts.length > 0 && (
               <>
-                <label>Chart of Account (optional — links to reports)</label>
+                <label>Chart of Account (optional)</label>
                 <select name="accountId" defaultValue="">
                   <option value="">— not linked —</option>
                   {chartAccounts.map((a) => (
@@ -124,7 +233,6 @@ export default async function FinancePage() {
               <th>Debit</th>
               <th>Credit</th>
               <th>Maker</th>
-              <th>Checker</th>
               <th>Status</th>
               {isCFO && <th>CFO Action</th>}
               {canAct && <th>Edit / Adjust</th>}
@@ -135,11 +243,10 @@ export default async function FinancePage() {
               <tr key={e.id}>
                 <td>{e.reference}{e.grantFunded ? " 🏛" : ""}</td>
                 <td>{e.description}</td>
-                <td>{e.account}</td>
+                <td>{e.chartOfAccount ? `${e.chartOfAccount.code} — ${e.chartOfAccount.name}` : e.account}</td>
                 <td>{e.debit.toLocaleString()}</td>
                 <td>{e.credit.toLocaleString()}</td>
                 <td>{e.maker.name}</td>
-                <td>{e.checker ? e.checker.name : "—"}</td>
                 <td><StatusBadge status={e.status} /></td>
                 {isCFO && (
                   <td>
@@ -175,7 +282,7 @@ export default async function FinancePage() {
                               <input name="credit" type="number" step="0.01" defaultValue={e.credit} />
                             </div>
                           </div>
-                          <button type="submit" style={{ marginTop: "0.4rem" }}>Save Corrections</button>
+                          <button type="submit" style={{ marginTop: "0.4rem" }}>Save</button>
                         </form>
                       </details>
                     )}
@@ -186,7 +293,7 @@ export default async function FinancePage() {
                           <input type="hidden" name="originalId" value={e.id} />
                           <label>New reference</label>
                           <input name="reference" required />
-                          <label>Adjustment reason</label>
+                          <label>Reason</label>
                           <input name="description" required />
                           <div className="grid-2">
                             <div>
@@ -203,9 +310,7 @@ export default async function FinancePage() {
                       </details>
                     )}
                     {e.status === "REJECTED" && e.rejectionNote && (
-                      <div className="muted" style={{ fontSize: "0.8rem" }}>
-                        Rejected: {e.rejectionNote}
-                      </div>
+                      <div className="muted" style={{ fontSize: "0.8rem" }}>Rejected: {e.rejectionNote}</div>
                     )}
                   </td>
                 )}
@@ -226,7 +331,6 @@ export default async function FinancePage() {
                 <th>Gross</th>
                 <th>Deductions</th>
                 <th>Net</th>
-                <th>Submitted By</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -238,7 +342,6 @@ export default async function FinancePage() {
                   <td>{p.grossSalary.toLocaleString()}</td>
                   <td>{(p.taxDeduction + p.welfareDeduction).toLocaleString()}</td>
                   <td>{(p.grossSalary - p.taxDeduction - p.welfareDeduction).toLocaleString()}</td>
-                  <td>{p.submittedBy.name}</td>
                   <td>
                     <form action={processPayrollInstruction} className="inline">
                       <input type="hidden" name="id" value={p.id} />
@@ -255,14 +358,13 @@ export default async function FinancePage() {
 
       {canAct && billed.length > 0 && (
         <div className="card">
-          <h3>Vendor Bills Awaiting Payment (from Procurement)</h3>
+          <h3>Vendor Bills Awaiting Payment</h3>
           <table>
             <thead>
               <tr>
                 <th>Item</th>
                 <th>Vendor</th>
                 <th>Amount</th>
-                <th>Raised By</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -272,7 +374,6 @@ export default async function FinancePage() {
                   <td>{r.itemDescription}</td>
                   <td>{r.vendor}</td>
                   <td>{r.quotedAmount.toLocaleString()}</td>
-                  <td>{r.raisedBy.name}</td>
                   <td>
                     <form action={forwardVendorBillForPayment}>
                       <input type="hidden" name="id" value={r.id} />

@@ -12,6 +12,12 @@ const MAP: Record<string, string> = {
   RESOLVED: "badge-approved",
   CLOSED: "badge-default",
   REJECTED: "badge-rejected",
+  DRAFT: "badge-default",
+  SENT: "badge-pending",
+  PAID: "badge-approved",
+  OVERDUE: "badge-rejected",
+  VOID: "badge-default",
+  DGIF: "badge-pending",
 };
 
 export default function StatusBadge({ status }: { status: string }) {
